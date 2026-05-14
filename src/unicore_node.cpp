@@ -585,12 +585,12 @@ public:
     enable_raw_observation_diag_ = declare_parameter<bool>("enable_raw_observation_diag", false);
     use_binary_raw_observations_ = declare_parameter<bool>("use_binary_raw_observations", false);
     raw_observation_timeout_sec_ = declare_parameter<double>("raw_observation_timeout_sec", 5.0);
-    raw_observation_max_debug_entries_ =
-        std::max(0, declare_parameter<int>("raw_observation_max_debug_entries", 0));
+    raw_observation_max_debug_entries_ = std::max<int>(
+        0, static_cast<int>(declare_parameter<int>("raw_observation_max_debug_entries", 0)));
     enable_unicore_binary_ = declare_parameter<bool>("enable_unicore_binary", false);
     binary_parser_strict_crc_ = declare_parameter<bool>("binary_parser_strict_crc", true);
-    binary_max_frame_size_ =
-        static_cast<std::size_t>(std::max(256, declare_parameter<int>("binary_max_frame_size", 4096)));
+    binary_max_frame_size_ = static_cast<std::size_t>(std::max<int>(
+        256, static_cast<int>(declare_parameter<int>("binary_max_frame_size", 4096))));
     binary_debug_unknown_ids_ = declare_parameter<bool>("binary_debug_unknown_ids", false);
     use_binary_nav_ = declare_parameter<bool>("use_binary_nav", false);
     binary_compare_ascii_ = declare_parameter<bool>("binary_compare_ascii", true);
