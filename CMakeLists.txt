@@ -91,6 +91,9 @@ if(BUILD_TESTING)
   ament_add_gtest(test_diagnostic_state
     test/test_diagnostic_state.cpp
   )
+  target_link_libraries(test_diagnostic_state
+    ${PROJECT_NAME}_core
+  )
 
   ament_add_gtest(test_unicore_transport
     test/test_unicore_transport.cpp
