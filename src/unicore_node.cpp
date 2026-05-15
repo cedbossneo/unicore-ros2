@@ -1718,9 +1718,18 @@ private:
     Cn0Accumulator cn0_all;
 
     int total = 0;
+    // GSV bursts are emitted by the receiver at the per-constellation
+    // satellite-list cadence (typically once per second). The diagnostic
+    // itself also fires at 1 Hz, so the default 1.0 s freshness window
+    // (data_timeout_sec_) lives on the edge of a burst — phase drift
+    // between the two 1 Hz clocks makes every other tick fall outside
+    // the window, dropping all sats_* values to 0 and producing a
+    // visible "27 sats / 0 sats" alternation in downstream consumers.
+    // Use the satellite-diagnostic timeout (5 s default) like every
+    // other satellite-related freshness check in this node.
     for (const auto& [talker, timed] : gsv_counts_)
     {
-      const int v = is_fresh(timed.received_at) ? timed.data : 0;
+      const int v = is_fresh(timed.received_at, satellite_diag_timeout_sec_) ? timed.data : 0;
       total += v;
       const auto it = kTalkerNames.find(talker);
       const std::string label = it != kTalkerNames.end() ? it->second : talker;
