@@ -601,6 +601,7 @@ public:
     use_binary_rf_diag_ = declare_parameter<bool>("use_binary_rf_diag", false);
     use_binary_hw_diag_ = declare_parameter<bool>("use_binary_hw_diag", false);
     use_binary_jamming_diag_ = declare_parameter<bool>("use_binary_jamming_diag", false);
+    publish_hz_ = std::max(1.0, declare_parameter<double>("publish_hz", 10.0));
     transport_.set_options(
         {enable_unicore_binary_, binary_parser_strict_crc_, binary_max_frame_size_});
 
@@ -623,6 +624,20 @@ public:
                           std::bind(&UnicoreNode::poll_serial, this));
     diagnostics_timer_ = create_wall_timer(std::chrono::seconds(1),
                                            std::bind(&UnicoreNode::publish_diagnostics, this));
+
+    // Periodic /gps/fix + /gps/azimuth publication. Driving these from a
+    // single timer (rather than from every fix-bearing sentence/frame in
+    // process_line / process_binary_frame) avoids the historical
+    // 2×-or-3×/sample over-publish: in hybrid (ASCII+binary) output the
+    // receiver emits GGA, PVTSLNA, and binary NAV every cycle, and each
+    // one would otherwise trigger an independent publish carrying the
+    // currently-best active_fix() — which produced an alternating
+    // "stale-PVTSLNA / fresh-PVTSLNA" stream on /gps/fix and confused
+    // downstream EKFs expecting the receiver's nominal rate.
+    const auto publish_period = std::chrono::duration<double>(1.0 / publish_hz_);
+    publish_timer_ =
+        create_wall_timer(std::chrono::duration_cast<std::chrono::milliseconds>(publish_period),
+                          std::bind(&UnicoreNode::publish_periodic, this));
 
     RCLCPP_INFO(get_logger(),
                 "Unicore node configured: port=%s baudrate=%d fix_topic=%s heading_topic=%s "
@@ -775,7 +790,8 @@ private:
       {
         latest_gga_fix_ = TimedData<FixData>{*parsed->fix, received_at};
       }
-      publish_active_fix();
+      // publish_active_fix() intentionally NOT called here — driven by
+      // publish_timer_ instead. See constructor for rationale.
     }
 
     if (parsed->heading.has_value())
@@ -788,7 +804,7 @@ private:
       {
         latest_hdt_heading_ = TimedData<HeadingData>{*parsed->heading, received_at};
       }
-      publish_active_heading();
+      // publish_active_heading() intentionally NOT called here — see fix above.
     }
 
     if (parsed->velocity.has_value())
@@ -892,19 +908,13 @@ private:
     if (parsed->fix.has_value())
     {
       latest_binary_pvtsln_fix_ = TimedData<FixData>{*parsed->fix, received_at};
-      if (use_binary_nav_)
-      {
-        publish_active_fix();
-      }
+      // publish gated on publish_timer_ — see constructor for rationale.
     }
 
     if (parsed->heading.has_value())
     {
       latest_binary_heading_ = TimedData<HeadingData>{*parsed->heading, received_at};
-      if (use_binary_nav_)
-      {
-        publish_active_heading();
-      }
+      // publish gated on publish_timer_ — see constructor for rationale.
     }
 
     if (parsed->velocity.has_value())
@@ -1426,6 +1436,12 @@ private:
     }
 
     return status;
+  }
+
+  void publish_periodic()
+  {
+    publish_active_fix();
+    publish_active_heading();
   }
 
   void publish_active_fix()
@@ -2927,6 +2943,7 @@ private:
   double data_timeout_sec_{1.0};
   double reconnect_interval_sec_{1.0};
   double read_poll_hz_{200.0};
+  double publish_hz_{10.0};
   double rtcm_timeout_sec_{5.0};
   double max_diff_age_sec_{5.0};
   double satellite_diag_timeout_sec_{5.0};
@@ -3019,6 +3036,7 @@ private:
   rclcpp::Subscription<rtcm_msgs::msg::Message>::SharedPtr rtcm_sub_;
   rclcpp::TimerBase::SharedPtr poll_timer_;
   rclcpp::TimerBase::SharedPtr diagnostics_timer_;
+  rclcpp::TimerBase::SharedPtr publish_timer_;
 };
 
 }  // namespace unicore_gnss
